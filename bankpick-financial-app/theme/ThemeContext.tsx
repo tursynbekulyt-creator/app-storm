@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { DarkColors, LightColors, ThemeColors } from './colors';
 import { BankCard, initialCards } from '../data/cards';
 import { initialTransactions, Transaction } from '../data/transactions';
 import { initialProfile, UserProfile } from '../data/profile';
+import { fetchExchangeRates, ExchangeRates } from '../services/exchangeRateApi';
 
 export type SupportedLanguage =
   | 'English'
@@ -15,6 +16,7 @@ export type SupportedLanguage =
   | '中文';
 
 export type CurrencyCode = 'USD' | 'KZT' | 'EUR';
+export type RateStatus = 'loading' | 'online' | 'offline';
 
 interface AppContextType {
   isDarkMode: boolean;
@@ -25,6 +27,11 @@ interface AppContextType {
   t: (key: string) => string;
   currency: CurrencyCode;
   setCurrency: (code: CurrencyCode) => void;
+  exchangeRates: ExchangeRates;
+  rateStatus: RateStatus;
+  rateUpdatedAt: string | null;
+  hasApiRates: boolean;
+  refreshRates: () => void;
   formatMoney: (amount: number, showSign?: boolean) => string;
   cards: BankCard[];
   selectedCardId: string;
@@ -115,11 +122,9 @@ const translations: Record<string, Record<string, string>> = {
   },
 };
 
-const currencyRates: Record<CurrencyCode, { symbol: string; rate: number }> = {
-  USD: { symbol: '$', rate: 1 },
-  KZT: { symbol: '₸', rate: 495 },
-  EUR: { symbol: '€', rate: 0.92 },
-};
+const currencySymbols: Record<CurrencyCode, string> = { USD: '$', KZT: '₸', EUR: '€' };
+// Demonstration values only, used until a successful API response.
+const fallbackRates: ExchangeRates = { USD: 1, KZT: 495, EUR: 0.92 };
 
 const ThemeContext = createContext<AppContextType | undefined>(undefined);
 
@@ -127,6 +132,32 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
   const [language, setLanguage] = useState<SupportedLanguage>('English');
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRates>(fallbackRates);
+  const [rateStatus, setRateStatus] = useState<RateStatus>('loading');
+  const [rateUpdatedAt, setRateUpdatedAt] = useState<string | null>(null);
+  const [hasApiRates, setHasApiRates] = useState(false);
+  const [rateRequest, setRateRequest] = useState(0);
+
+  const refreshRates = () => {
+    setRateStatus('loading');
+    setRateRequest((previous) => previous + 1);
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetchExchangeRates()
+      .then((snapshot) => {
+        if (!active) return;
+        setExchangeRates(snapshot.rates);
+        setRateUpdatedAt(snapshot.updatedAt);
+        setHasApiRates(true);
+        setRateStatus('online');
+      })
+      .catch(() => {
+        if (active) setRateStatus('offline');
+      });
+    return () => { active = false; };
+  }, [rateRequest]);
   const [cards, setCards] = useState<BankCard[]>(initialCards);
   const [selectedCardId, setSelectedCardId] = useState<string>(initialCards[0].id);
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
@@ -144,7 +175,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const formatMoney = (amount: number, showSign = false): string => {
-    const { symbol, rate } = currencyRates[currency];
+    const symbol = currencySymbols[currency];
+    const rate = exchangeRates[currency];
     const converted = Math.abs(amount) * rate;
     const formatted =
       currency === 'KZT'
@@ -225,6 +257,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         t,
         currency,
         setCurrency,
+        exchangeRates,
+        rateStatus,
+        rateUpdatedAt,
+        hasApiRates,
+        refreshRates,
         formatMoney,
         cards,
         selectedCardId,

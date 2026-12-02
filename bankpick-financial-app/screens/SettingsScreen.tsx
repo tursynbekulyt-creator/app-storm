@@ -9,6 +9,8 @@ import {
   Modal,
   TextInput,
   Alert,
+  ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +31,11 @@ const SettingsScreen: React.FC = () => {
     language,
     currency,
     setCurrency,
+    exchangeRates,
+    rateStatus,
+    rateUpdatedAt,
+    hasApiRates,
+    refreshRates,
     biometricEnabled,
     setBiometricEnabled,
     notificationsEnabled,
@@ -138,6 +145,48 @@ const SettingsScreen: React.FC = () => {
               </TouchableOpacity>
             ))}
           </View>
+        </View>
+
+        {/* Public exchange rate API */}
+        <View style={[styles.ratePanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.rateHeader}>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>Exchange Rates (API)</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Refresh exchange rates"
+              disabled={rateStatus === 'loading'}
+              onPress={refreshRates}
+              style={styles.rateRefresh}
+            >
+              {rateStatus === 'loading' ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons name="refresh" size={22} color={colors.primary} />
+              )}
+            </TouchableOpacity>
+          </View>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+            {rateStatus === 'loading' ? 'Loading rates…' : rateStatus === 'online' ? 'API connected' : 'API unavailable'}
+            {rateStatus !== 'online' ? (hasApiRates ? ' · Last received rates' : ' · Demo rates') : ''}
+          </Text>
+          <Text style={[styles.rateValue, { color: colors.text }]}>
+            1 USD = {exchangeRates.KZT.toFixed(2)} KZT
+          </Text>
+          <Text style={[styles.rateValue, { color: colors.text }]}>
+            1 USD = {exchangeRates.EUR.toFixed(4)} EUR
+          </Text>
+          {rateUpdatedAt && (
+            <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
+              Rate date: {rateUpdatedAt}
+            </Text>
+          )}
+          <TouchableOpacity onPress={() => {
+            Linking.openURL('https://www.exchangerate-api.com').catch(() => Alert.alert('Unable to open link'));
+          }}>
+            <Text style={{ color: colors.primary, fontSize: 12, marginTop: 4 }}>
+              Rates By ExchangeRate-API
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* Security Section */}
@@ -325,6 +374,20 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 8,
   },
+  ratePanel: {
+    marginTop: 14,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 6,
+  },
+  rateHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  rateRefresh: { padding: 8 },
+  rateValue: { fontSize: 14, fontWeight: '600' },
   helperSub: {
     fontSize: 12,
     marginTop: 8,
